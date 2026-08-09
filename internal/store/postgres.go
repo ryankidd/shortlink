@@ -74,3 +74,36 @@ func (s *PostgresStore) Get(code string) (Link, bool, error) {
 	}
 	return link, true, nil
 }
+
+// RecordHit increments code's hit count and sets its last-accessed time to
+// now. It is a no-op if code doesn't exist.
+func (s *PostgresStore) RecordHit(code string) error {
+	_, err := s.db.Exec(
+		`UPDATE links SET hit_count = hit_count + 1, last_accessed_at = now() WHERE code = $1`,
+		code,
+	)
+	if err != nil {
+		return fmt.Errorf("record hit: %w", err)
+	}
+	return nil
+}
+
+// Stats returns usage counters for code.
+func (s *PostgresStore) Stats(code string) (Stats, bool, error) {
+	var stats Stats
+	var lastAccessedAt sql.NullTime
+	err := s.db.QueryRow(`
+		SELECT code, url, created_at, hit_count, last_accessed_at
+		FROM links WHERE code = $1
+	`, code).Scan(&stats.Code, &stats.URL, &stats.CreatedAt, &stats.HitCount, &lastAccessedAt)
+	if err == sql.ErrNoRows {
+		return Stats{}, false, nil
+	}
+	if err != nil {
+		return Stats{}, false, fmt.Errorf("select stats: %w", err)
+	}
+	if lastAccessedAt.Valid {
+		stats.LastAccessedAt = lastAccessedAt.Time
+	}
+	return stats, true, nil
+}

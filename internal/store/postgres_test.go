@@ -62,3 +62,46 @@ func TestPostgresStoreGetUnknownCode(t *testing.T) {
 		t.Fatal("expected link not to be found")
 	}
 }
+
+func TestPostgresStoreRecordHitAndStats(t *testing.T) {
+	s := postgresStore(t)
+
+	link, err := s.Create("https://example.com/stats")
+	if err != nil {
+		t.Fatalf("create link: %v", err)
+	}
+
+	stats, ok, err := s.Stats(link.Code)
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	if !ok {
+		t.Fatal("expected stats to be found")
+	}
+	if stats.HitCount != 0 {
+		t.Fatalf("expected 0 hits before any resolve, got %d", stats.HitCount)
+	}
+	if !stats.LastAccessedAt.IsZero() {
+		t.Fatal("expected no last-accessed time before any resolve")
+	}
+
+	for i := 0; i < 2; i++ {
+		if err := s.RecordHit(link.Code); err != nil {
+			t.Fatalf("record hit: %v", err)
+		}
+	}
+
+	stats, ok, err = s.Stats(link.Code)
+	if err != nil {
+		t.Fatalf("stats: %v", err)
+	}
+	if !ok {
+		t.Fatal("expected stats to be found")
+	}
+	if stats.HitCount != 2 {
+		t.Fatalf("expected 2 hits, got %d", stats.HitCount)
+	}
+	if stats.LastAccessedAt.IsZero() {
+		t.Fatal("expected a last-accessed time after recording a hit")
+	}
+}
