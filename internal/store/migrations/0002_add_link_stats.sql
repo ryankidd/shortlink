@@ -1,0 +1,3 @@
+ALTER TABLE links
+    ADD COLUMN hit_count BIGINT NOT NULL DEFAULT 0,
+    ADD COLUMN last_accessed_at TIMESTAMPTZ;
