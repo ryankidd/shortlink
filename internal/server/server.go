@@ -54,7 +54,11 @@ func createLink(s store.Store) http.HandlerFunc {
 func resolveLink(s store.Store) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		code := r.PathValue("code")
-		link, ok := s.Get(code)
+		link, ok, err := s.Get(code)
+		if err != nil {
+			http.Error(w, "failed to resolve link", http.StatusInternalServerError)
+			return
+		}
 		if !ok {
 			http.NotFound(w, r)
 			return

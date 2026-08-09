@@ -5,18 +5,20 @@ import (
 	"crypto/rand"
 	"fmt"
 	"sync"
+	"time"
 )
 
 // Link is a single shortened URL.
 type Link struct {
-	Code string
-	URL  string
+	Code      string
+	URL       string
+	CreatedAt time.Time
 }
 
 // Store creates and looks up short links.
 type Store interface {
 	Create(url string) (Link, error)
-	Get(code string) (Link, bool)
+	Get(code string) (Link, bool, error)
 }
 
 // MemoryStore is an in-memory Store. It is safe for concurrent use.
@@ -43,19 +45,19 @@ func (s *MemoryStore) Create(url string) (Link, error) {
 		if _, exists := s.links[code]; exists {
 			continue
 		}
-		link := Link{Code: code, URL: url}
+		link := Link{Code: code, URL: url, CreatedAt: time.Now().UTC()}
 		s.links[code] = link
 		return link, nil
 	}
 }
 
 // Get looks up a link by its short code.
-func (s *MemoryStore) Get(code string) (Link, bool) {
+func (s *MemoryStore) Get(code string) (Link, bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	link, ok := s.links[code]
-	return link, ok
+	return link, ok, nil
 }
 
 const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
