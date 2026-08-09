@@ -3,8 +3,10 @@ package server
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/ryankidd/shortlink/internal/store"
 )
@@ -13,6 +15,7 @@ import (
 func New(s store.Store) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /links", createLink(s))
+	mux.HandleFunc("GET /links/{code}/stats", linkStats(s))
 	mux.HandleFunc("GET /{code}", resolveLink(s))
 	return mux
 }
@@ -63,7 +66,46 @@ func resolveLink(s store.Store) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
+		if err := s.RecordHit(code); err != nil {
+			log.Printf("record hit for %s: %v", code, err)
+		}
 		http.Redirect(w, r, link.URL, http.StatusFound)
+	}
+}
+
+type statsResponse struct {
+	Code           string     `json:"code"`
+	URL            string     `json:"url"`
+	CreatedAt      time.Time  `json:"created_at"`
+	HitCount       int64      `json:"hit_count"`
+	LastAccessedAt *time.Time `json:"last_accessed_at,omitempty"`
+}
+
+func linkStats(s store.Store) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		code := r.PathValue("code")
+		stats, ok, err := s.Stats(code)
+		if err != nil {
+			http.Error(w, "failed to load stats", http.StatusInternalServerError)
+			return
+		}
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+
+		resp := statsResponse{
+			Code:      stats.Code,
+			URL:       stats.URL,
+			CreatedAt: stats.CreatedAt,
+			HitCount:  stats.HitCount,
+		}
+		if !stats.LastAccessedAt.IsZero() {
+			resp.LastAccessedAt = &stats.LastAccessedAt
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(resp)
 	}
 }
 
