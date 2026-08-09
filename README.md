@@ -14,6 +14,16 @@ curl -X POST localhost:8080/links -d '{"url":"https://example.com/some/page"}'
 `GET /{code}` — redirect to the original URL, or `404` if the code is
 unknown.
 
+`GET /links/{code}/stats` — usage counters for a link.
+
+```sh
+curl localhost:8080/links/aB3xY9/stats
+# {"code":"aB3xY9","url":"https://example.com/some/page","created_at":"2024-05-01T12:00:00Z","hit_count":2,"last_accessed_at":"2024-05-01T12:05:00Z"}
+```
+
+`last_accessed_at` is omitted until the link has been resolved at least
+once.
+
 ## Run
 
 ```sh
