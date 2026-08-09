@@ -21,10 +21,32 @@ go run ./cmd/shortlinkd
 ```
 
 Listens on `:8080` by default; override with the `PORT` environment
-variable. Links are currently stored in memory and are lost on restart.
+variable. Without a `DATABASE_URL`, links are stored in memory and lost on
+restart.
+
+To persist links in Postgres, set `DATABASE_URL` to a connection string
+(schema migrations run automatically on startup):
+
+```sh
+export DATABASE_URL=postgres://shortlink:shortlink@localhost:5432/shortlink?sslmode=disable
+go run ./cmd/shortlinkd
+```
+
+Or run the whole stack with Docker Compose:
+
+```sh
+docker compose up
+```
 
 ## Test
 
 ```sh
 go test ./...
+```
+
+The Postgres store tests are skipped unless `DATABASE_URL` is set. With a
+database running (`docker compose up -d postgres`), point the tests at it:
+
+```sh
+DATABASE_URL=postgres://shortlink:shortlink@localhost:5432/shortlink?sslmode=disable go test ./...
 ```
