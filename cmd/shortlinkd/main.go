@@ -18,7 +18,7 @@ func main() {
 		log.Fatalf("set up store: %v", err)
 	}
 
-	handler := server.New(s)
+	handler := server.WithCORS(server.New(s), os.Getenv("ALLOWED_ORIGIN"))
 
 	log.Printf("shortlinkd listening on %s", addr)
 	if err := http.ListenAndServe(addr, handler); err != nil {

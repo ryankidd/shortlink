@@ -42,7 +42,8 @@ go run ./cmd/shortlinkd
 
 Listens on `:8080` by default; override with the `PORT` environment
 variable. Without a `DATABASE_URL`, links are stored in memory and lost on
-restart.
+restart. Set `ALLOWED_ORIGIN` to enable CORS for a frontend served from a
+different origin (e.g. `http://localhost:5173` in dev).
 
 To persist links in Postgres, set `DATABASE_URL` to a connection string
 (schema migrations run automatically on startup):

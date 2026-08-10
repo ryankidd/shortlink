@@ -247,6 +247,45 @@ func TestCreateLinkRejectsNegativeTTL(t *testing.T) {
 	}
 }
 
+func TestWithCORSSetsHeaders(t *testing.T) {
+	handler := server.WithCORS(server.New(store.NewMemoryStore()), "http://localhost:5173")
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	req, err := http.NewRequest(http.MethodOptions, srv.URL+"/links", nil)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("preflight request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("expected 204, got %d", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
+		t.Fatalf("expected CORS origin header, got %q", got)
+	}
+}
+
+func TestWithoutCORSOriginPassesThrough(t *testing.T) {
+	handler := server.WithCORS(server.New(store.NewMemoryStore()), "")
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/doesnotexist")
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("expected no CORS header, got %q", got)
+	}
+}
+
 func TestLinkStatsUnknownCode(t *testing.T) {
 	handler := server.New(store.NewMemoryStore())
 	srv := httptest.NewServer(handler)

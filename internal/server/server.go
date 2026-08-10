@@ -24,6 +24,25 @@ func New(s store.Store) http.Handler {
 	return mux
 }
 
+// WithCORS wraps h to add CORS headers allowing cross-origin requests from
+// origin, so a frontend served on a different port can call the API. If
+// origin is empty, h is returned unchanged.
+func WithCORS(h http.Handler, origin string) http.Handler {
+	if origin == "" {
+		return h
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", origin)
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
 type createRequest struct {
 	URL        string `json:"url"`
 	Code       string `json:"code"`
