@@ -4,20 +4,24 @@ A small URL shortener service.
 
 ## API
 
-`POST /links` — create a short link. Pass `code` to request a specific
-alias (1-32 characters, letters/digits/`_`/`-`); omit it for a random one.
-A taken code returns `409`.
+`POST /links` — create a short link.
+
+- `code` — request a specific alias (1-32 characters,
+  letters/digits/`_`/`-`) instead of a random one. A taken code returns
+  `409`.
+- `ttl_seconds` — expire the link this many seconds after creation. Omit
+  it (or pass `0`) for a link that never expires.
 
 ```sh
 curl -X POST localhost:8080/links -d '{"url":"https://example.com/some/page"}'
 # {"code":"aB3xY9","url":"https://example.com/some/page"}
 
-curl -X POST localhost:8080/links -d '{"url":"https://example.com/some/page","code":"my-page"}'
-# {"code":"my-page","url":"https://example.com/some/page"}
+curl -X POST localhost:8080/links -d '{"url":"https://example.com/some/page","code":"my-page","ttl_seconds":3600}'
+# {"code":"my-page","url":"https://example.com/some/page","expires_at":"2024-05-01T13:00:00Z"}
 ```
 
 `GET /{code}` — redirect to the original URL, or `404` if the code is
-unknown.
+unknown or has expired.
 
 `GET /links/{code}/stats` — usage counters for a link.
 
@@ -26,8 +30,9 @@ curl localhost:8080/links/aB3xY9/stats
 # {"code":"aB3xY9","url":"https://example.com/some/page","created_at":"2024-05-01T12:00:00Z","hit_count":2,"last_accessed_at":"2024-05-01T12:05:00Z"}
 ```
 
-`last_accessed_at` is omitted until the link has been resolved at least
-once.
+`expires_at` and `last_accessed_at` are omitted unless a TTL was set or
+the link has been resolved at least once, respectively. An expired link
+returns `404` here too.
 
 ## Run
 
