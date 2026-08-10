@@ -3,10 +3,15 @@ package store
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
 )
+
+// ErrCodeTaken is returned by Create when a caller-supplied code is already
+// in use.
+var ErrCodeTaken = errors.New("code already taken")
 
 // Link is a single shortened URL.
 type Link struct {
@@ -27,7 +32,10 @@ type Stats struct {
 
 // Store creates and looks up short links.
 type Store interface {
-	Create(url string) (Link, error)
+	// Create stores a new link for url. If code is empty, a random unique
+	// code is generated; otherwise code is used as-is, and ErrCodeTaken is
+	// returned if it's already in use.
+	Create(url, code string) (Link, error)
 	Get(code string) (Link, bool, error)
 
 	// RecordHit records a successful resolution of code, incrementing its
@@ -55,10 +63,20 @@ func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{links: make(map[string]*memoryLink)}
 }
 
-// Create generates a new short code for url and stores it.
-func (s *MemoryStore) Create(url string) (Link, error) {
+// Create generates a new short code for url and stores it, or uses code
+// as-is if non-empty.
+func (s *MemoryStore) Create(url, code string) (Link, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if code != "" {
+		if _, exists := s.links[code]; exists {
+			return Link{}, ErrCodeTaken
+		}
+		link := Link{Code: code, URL: url, CreatedAt: time.Now().UTC()}
+		s.links[code] = &memoryLink{link: link}
+		return link, nil
+	}
 
 	for {
 		code, err := randomCode(6)

@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"errors"
 	"os"
 	"testing"
 
@@ -28,7 +29,7 @@ func postgresStore(t *testing.T) *store.PostgresStore {
 func TestPostgresStoreCreateAndGet(t *testing.T) {
 	s := postgresStore(t)
 
-	link, err := s.Create("https://example.com/postgres")
+	link, err := s.Create("https://example.com/postgres", "")
 	if err != nil {
 		t.Fatalf("create link: %v", err)
 	}
@@ -63,10 +64,27 @@ func TestPostgresStoreGetUnknownCode(t *testing.T) {
 	}
 }
 
+func TestPostgresStoreCreateWithCustomCode(t *testing.T) {
+	s := postgresStore(t)
+
+	link, err := s.Create("https://example.com/custom", "custom-code")
+	if err != nil {
+		t.Fatalf("create link: %v", err)
+	}
+	if link.Code != "custom-code" {
+		t.Fatalf("expected code %q, got %q", "custom-code", link.Code)
+	}
+
+	_, err = s.Create("https://example.com/other", "custom-code")
+	if !errors.Is(err, store.ErrCodeTaken) {
+		t.Fatalf("expected ErrCodeTaken, got %v", err)
+	}
+}
+
 func TestPostgresStoreRecordHitAndStats(t *testing.T) {
 	s := postgresStore(t)
 
-	link, err := s.Create("https://example.com/stats")
+	link, err := s.Create("https://example.com/stats", "")
 	if err != nil {
 		t.Fatalf("create link: %v", err)
 	}

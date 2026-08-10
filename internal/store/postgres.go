@@ -2,9 +2,10 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
 
 // PostgresStore is a Postgres-backed Store.
@@ -35,10 +36,26 @@ func (s *PostgresStore) Close() error {
 	return s.db.Close()
 }
 
-// Create generates a new short code for url and stores it.
-func (s *PostgresStore) Create(url string) (Link, error) {
+// Create generates a new short code for url and stores it, or uses code
+// as-is if non-empty.
+func (s *PostgresStore) Create(url, code string) (Link, error) {
+	if code != "" {
+		var link Link
+		err := s.db.QueryRow(`
+			INSERT INTO links (code, url) VALUES ($1, $2)
+			RETURNING code, url, created_at
+		`, code, url).Scan(&link.Code, &link.URL, &link.CreatedAt)
+		if isUniqueViolation(err) {
+			return Link{}, ErrCodeTaken
+		}
+		if err != nil {
+			return Link{}, fmt.Errorf("insert link: %w", err)
+		}
+		return link, nil
+	}
+
 	for {
-		code, err := randomCode(6)
+		randCode, err := randomCode(6)
 		if err != nil {
 			return Link{}, err
 		}
@@ -48,7 +65,7 @@ func (s *PostgresStore) Create(url string) (Link, error) {
 			INSERT INTO links (code, url) VALUES ($1, $2)
 			ON CONFLICT (code) DO NOTHING
 			RETURNING code, url, created_at
-		`, code, url).Scan(&link.Code, &link.URL, &link.CreatedAt)
+		`, randCode, url).Scan(&link.Code, &link.URL, &link.CreatedAt)
 		if err == sql.ErrNoRows {
 			// code collision, try again with a new one
 			continue
@@ -58,6 +75,16 @@ func (s *PostgresStore) Create(url string) (Link, error) {
 		}
 		return link, nil
 	}
+}
+
+// isUniqueViolation reports whether err is a Postgres unique-constraint
+// violation (SQLSTATE 23505).
+func isUniqueViolation(err error) bool {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
+		return pqErr.Code == "23505"
+	}
+	return false
 }
 
 // Get looks up a link by its short code.
