@@ -20,11 +20,22 @@ services:
     environment:
       PORT: 8080
       DATABASE_URL: postgres://shortlink:shortlink@postgres:5432/shortlink?sslmode=disable
+      ALLOWED_ORIGIN: http://localhost:5173
     ports:
       - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: http://localhost:8080
+    ports:
+      - "5173:80"
+    depends_on:
+      - shortlinkd
 
 volumes:
   pgdata:
