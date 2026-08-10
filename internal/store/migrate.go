@@ -62,7 +62,7 @@ func applyMigration(db *sql.DB, name string) error {
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.Exec(string(contents)); err != nil {
 		return fmt.Errorf("run migration: %w", err)

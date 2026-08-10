@@ -24,7 +24,7 @@ func postgresStore(t *testing.T) *store.PostgresStore {
 	if err != nil {
 		t.Fatalf("connect to postgres: %v", err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
 	return s
 }
 

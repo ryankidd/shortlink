@@ -22,7 +22,7 @@ func TestCreateAndResolveLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("expected 201, got %d", resp.StatusCode)
@@ -48,7 +48,7 @@ func TestCreateAndResolveLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve request failed: %v", err)
 	}
-	defer resolveResp.Body.Close()
+	defer func() { _ = resolveResp.Body.Close() }()
 
 	if resolveResp.StatusCode != http.StatusFound {
 		t.Fatalf("expected 302, got %d", resolveResp.StatusCode)
@@ -68,7 +68,7 @@ func TestLinkStats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	var created struct {
 		Code string `json:"code"`
@@ -81,7 +81,7 @@ func TestLinkStats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stats request failed: %v", err)
 	}
-	defer statsResp.Body.Close()
+	defer func() { _ = statsResp.Body.Close() }()
 
 	var stats struct {
 		Code           string     `json:"code"`
@@ -114,7 +114,7 @@ func TestLinkStats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stats request failed: %v", err)
 	}
-	defer statsResp2.Body.Close()
+	defer func() { _ = statsResp2.Body.Close() }()
 
 	var stats2 struct {
 		HitCount       int64      `json:"hit_count"`
@@ -141,7 +141,7 @@ func TestCreateLinkWithCustomAlias(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("expected 201, got %d", resp.StatusCode)
@@ -168,7 +168,7 @@ func TestCreateLinkAliasCollision(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create request failed: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("expected 201, got %d", resp.StatusCode)
 	}
@@ -177,7 +177,7 @@ func TestCreateLinkAliasCollision(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create request failed: %v", err)
 	}
-	defer resp2.Body.Close()
+	defer func() { _ = resp2.Body.Close() }()
 	if resp2.StatusCode != http.StatusConflict {
 		t.Fatalf("expected 409, got %d", resp2.StatusCode)
 	}
@@ -193,7 +193,7 @@ func TestCreateLinkInvalidAlias(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", resp.StatusCode)
 	}
@@ -209,7 +209,7 @@ func TestCreateLinkWithTTL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("expected 201, got %d", resp.StatusCode)
@@ -240,7 +240,7 @@ func TestCreateLinkRejectsNegativeTTL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", resp.StatusCode)
@@ -260,7 +260,7 @@ func TestWithCORSSetsHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preflight request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d", resp.StatusCode)
@@ -279,7 +279,7 @@ func TestWithoutCORSOriginPassesThrough(t *testing.T) {
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("expected no CORS header, got %q", got)
@@ -295,7 +295,7 @@ func TestLinkStatsUnknownCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", resp.StatusCode)
@@ -311,7 +311,7 @@ func TestResolveUnknownCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("request failed: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", resp.StatusCode)
