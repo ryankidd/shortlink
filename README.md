@@ -1,6 +1,23 @@
 # shortlink
 
-A small URL shortener service.
+A URL shortener with a Go API, Postgres persistence, and a React frontend.
+
+## Architecture
+
+- `cmd/shortlinkd` — HTTP server entrypoint.
+- `internal/server` — the API handlers.
+- `internal/store` — the `Store` interface, with an in-memory implementation
+  and a Postgres one (embedded SQL migrations, applied automatically on
+  startup).
+- `frontend` — a Vite + React + TS single-page app: a form to create links
+  and a list of the links you've created, with live stats. There's no
+  list-all-links endpoint, so the frontend tracks the codes it's created in
+  `localStorage` and looks up each one's stats individually.
+
+The frontend talks to the API directly from the browser (no reverse proxy),
+so the two need to agree on origins: the backend's `ALLOWED_ORIGIN` must
+match wherever the frontend is served from, and the frontend is built with
+`VITE_API_BASE_URL` pointing at the backend.
 
 ## API
 
@@ -36,6 +53,19 @@ returns `404` here too.
 
 ## Run
 
+The simplest way to run the whole stack — Postgres, the API, and the
+frontend — is Docker Compose:
+
+```sh
+docker compose up --build
+```
+
+This serves the frontend at `http://localhost:5173` and the API at
+`http://localhost:8080`, wired to talk to each other and to a Postgres
+instance that persists to a named volume.
+
+### Running the API on its own
+
 ```sh
 go run ./cmd/shortlinkd
 ```
@@ -53,11 +83,16 @@ export DATABASE_URL=postgres://shortlink:shortlink@localhost:5432/shortlink?sslm
 go run ./cmd/shortlinkd
 ```
 
-Or run the whole stack with Docker Compose:
+### Running the frontend on its own
 
 ```sh
-docker compose up
+cd frontend
+npm install
+npm run dev
 ```
+
+Set `VITE_API_BASE_URL` (defaults to `http://localhost:8080`) if the API
+isn't running on the default port.
 
 ## Test
 
@@ -70,4 +105,12 @@ database running (`docker compose up -d postgres`), point the tests at it:
 
 ```sh
 DATABASE_URL=postgres://shortlink:shortlink@localhost:5432/shortlink?sslmode=disable go test ./...
+```
+
+Frontend build, lint, and typecheck:
+
+```sh
+cd frontend
+npm run build   # runs tsc -b, then vite build
+npm run lint
 ```
