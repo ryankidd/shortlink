@@ -2,8 +2,10 @@ package store_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/ryankidd/shortlink/internal/store"
 )
@@ -29,7 +31,7 @@ func postgresStore(t *testing.T) *store.PostgresStore {
 func TestPostgresStoreCreateAndGet(t *testing.T) {
 	s := postgresStore(t)
 
-	link, err := s.Create("https://example.com/postgres", "")
+	link, err := s.Create("https://example.com/postgres", "", 0)
 	if err != nil {
 		t.Fatalf("create link: %v", err)
 	}
@@ -67,24 +69,50 @@ func TestPostgresStoreGetUnknownCode(t *testing.T) {
 func TestPostgresStoreCreateWithCustomCode(t *testing.T) {
 	s := postgresStore(t)
 
-	link, err := s.Create("https://example.com/custom", "custom-code")
+	code := fmt.Sprintf("custom-code-%d", time.Now().UnixNano())
+
+	link, err := s.Create("https://example.com/custom", code, 0)
 	if err != nil {
 		t.Fatalf("create link: %v", err)
 	}
-	if link.Code != "custom-code" {
-		t.Fatalf("expected code %q, got %q", "custom-code", link.Code)
+	if link.Code != code {
+		t.Fatalf("expected code %q, got %q", code, link.Code)
 	}
 
-	_, err = s.Create("https://example.com/other", "custom-code")
+	_, err = s.Create("https://example.com/other", code, 0)
 	if !errors.Is(err, store.ErrCodeTaken) {
 		t.Fatalf("expected ErrCodeTaken, got %v", err)
+	}
+}
+
+func TestPostgresStoreExpiredLinkTreatedAsGone(t *testing.T) {
+	s := postgresStore(t)
+
+	link, err := s.Create("https://example.com/short-lived", "", time.Millisecond)
+	if err != nil {
+		t.Fatalf("create link: %v", err)
+	}
+	if link.ExpiresAt.IsZero() {
+		t.Fatal("expected expires_at to be set")
+	}
+
+	time.Sleep(50 * time.Millisecond)
+
+	if _, ok, err := s.Get(link.Code); err != nil || ok {
+		t.Fatalf("expected expired link to be gone, got ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := s.Stats(link.Code); err != nil || ok {
+		t.Fatalf("expected expired link stats to be gone, got ok=%v err=%v", ok, err)
+	}
+	if err := s.RecordHit(link.Code); err != nil {
+		t.Fatalf("record hit on expired link: %v", err)
 	}
 }
 
 func TestPostgresStoreRecordHitAndStats(t *testing.T) {
 	s := postgresStore(t)
 
-	link, err := s.Create("https://example.com/stats", "")
+	link, err := s.Create("https://example.com/stats", "", 0)
 	if err != nil {
 		t.Fatalf("create link: %v", err)
 	}

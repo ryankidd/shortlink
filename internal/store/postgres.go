@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 )
@@ -37,14 +38,18 @@ func (s *PostgresStore) Close() error {
 }
 
 // Create generates a new short code for url and stores it, or uses code
-// as-is if non-empty.
-func (s *PostgresStore) Create(url, code string) (Link, error) {
+// as-is if non-empty. If ttl is non-zero, the link expires ttl from now.
+func (s *PostgresStore) Create(url, code string, ttl time.Duration) (Link, error) {
+	var expiresAt sql.NullTime
+	if ttl > 0 {
+		expiresAt = sql.NullTime{Time: time.Now().UTC().Add(ttl), Valid: true}
+	}
+
 	if code != "" {
-		var link Link
-		err := s.db.QueryRow(`
-			INSERT INTO links (code, url) VALUES ($1, $2)
-			RETURNING code, url, created_at
-		`, code, url).Scan(&link.Code, &link.URL, &link.CreatedAt)
+		link, err := s.scanLink(s.db.QueryRow(`
+			INSERT INTO links (code, url, expires_at) VALUES ($1, $2, $3)
+			RETURNING code, url, created_at, expires_at
+		`, code, url, expiresAt))
 		if isUniqueViolation(err) {
 			return Link{}, ErrCodeTaken
 		}
@@ -60,12 +65,11 @@ func (s *PostgresStore) Create(url, code string) (Link, error) {
 			return Link{}, err
 		}
 
-		var link Link
-		err = s.db.QueryRow(`
-			INSERT INTO links (code, url) VALUES ($1, $2)
+		link, err := s.scanLink(s.db.QueryRow(`
+			INSERT INTO links (code, url, expires_at) VALUES ($1, $2, $3)
 			ON CONFLICT (code) DO NOTHING
-			RETURNING code, url, created_at
-		`, randCode, url).Scan(&link.Code, &link.URL, &link.CreatedAt)
+			RETURNING code, url, created_at, expires_at
+		`, randCode, url, expiresAt))
 		if err == sql.ErrNoRows {
 			// code collision, try again with a new one
 			continue
@@ -75,6 +79,18 @@ func (s *PostgresStore) Create(url, code string) (Link, error) {
 		}
 		return link, nil
 	}
+}
+
+func (s *PostgresStore) scanLink(row *sql.Row) (Link, error) {
+	var link Link
+	var expiresAt sql.NullTime
+	if err := row.Scan(&link.Code, &link.URL, &link.CreatedAt, &expiresAt); err != nil {
+		return Link{}, err
+	}
+	if expiresAt.Valid {
+		link.ExpiresAt = expiresAt.Time
+	}
+	return link, nil
 }
 
 // isUniqueViolation reports whether err is a Postgres unique-constraint
@@ -87,12 +103,13 @@ func isUniqueViolation(err error) bool {
 	return false
 }
 
-// Get looks up a link by its short code.
+// Get looks up a link by its short code. An expired link is treated as
+// nonexistent.
 func (s *PostgresStore) Get(code string) (Link, bool, error) {
-	var link Link
-	err := s.db.QueryRow(
-		`SELECT code, url, created_at FROM links WHERE code = $1`, code,
-	).Scan(&link.Code, &link.URL, &link.CreatedAt)
+	link, err := s.scanLink(s.db.QueryRow(
+		`SELECT code, url, created_at, expires_at FROM links
+		 WHERE code = $1 AND (expires_at IS NULL OR expires_at > now())`, code,
+	))
 	if err == sql.ErrNoRows {
 		return Link{}, false, nil
 	}
@@ -103,31 +120,35 @@ func (s *PostgresStore) Get(code string) (Link, bool, error) {
 }
 
 // RecordHit increments code's hit count and sets its last-accessed time to
-// now. It is a no-op if code doesn't exist.
+// now. It is a no-op if code doesn't exist or has expired.
 func (s *PostgresStore) RecordHit(code string) error {
-	_, err := s.db.Exec(
-		`UPDATE links SET hit_count = hit_count + 1, last_accessed_at = now() WHERE code = $1`,
-		code,
-	)
+	_, err := s.db.Exec(`
+		UPDATE links SET hit_count = hit_count + 1, last_accessed_at = now()
+		WHERE code = $1 AND (expires_at IS NULL OR expires_at > now())
+	`, code)
 	if err != nil {
 		return fmt.Errorf("record hit: %w", err)
 	}
 	return nil
 }
 
-// Stats returns usage counters for code.
+// Stats returns usage counters for code. An expired link is treated as
+// nonexistent.
 func (s *PostgresStore) Stats(code string) (Stats, bool, error) {
 	var stats Stats
-	var lastAccessedAt sql.NullTime
+	var expiresAt, lastAccessedAt sql.NullTime
 	err := s.db.QueryRow(`
-		SELECT code, url, created_at, hit_count, last_accessed_at
-		FROM links WHERE code = $1
-	`, code).Scan(&stats.Code, &stats.URL, &stats.CreatedAt, &stats.HitCount, &lastAccessedAt)
+		SELECT code, url, created_at, expires_at, hit_count, last_accessed_at
+		FROM links WHERE code = $1 AND (expires_at IS NULL OR expires_at > now())
+	`, code).Scan(&stats.Code, &stats.URL, &stats.CreatedAt, &expiresAt, &stats.HitCount, &lastAccessedAt)
 	if err == sql.ErrNoRows {
 		return Stats{}, false, nil
 	}
 	if err != nil {
 		return Stats{}, false, fmt.Errorf("select stats: %w", err)
+	}
+	if expiresAt.Valid {
+		stats.ExpiresAt = expiresAt.Time
 	}
 	if lastAccessedAt.Valid {
 		stats.LastAccessedAt = lastAccessedAt.Time
