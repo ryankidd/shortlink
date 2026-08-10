@@ -199,6 +199,54 @@ func TestCreateLinkInvalidAlias(t *testing.T) {
 	}
 }
 
+func TestCreateLinkWithTTL(t *testing.T) {
+	handler := server.New(store.NewMemoryStore())
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	body := `{"url":"https://example.com/some/page","ttl_seconds":60}`
+	resp, err := http.Post(srv.URL+"/links", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("create request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201, got %d", resp.StatusCode)
+	}
+
+	var created struct {
+		Code      string     `json:"code"`
+		ExpiresAt *time.Time `json:"expires_at"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if created.ExpiresAt == nil {
+		t.Fatal("expected expires_at to be set")
+	}
+	if until := time.Until(*created.ExpiresAt); until <= 0 || until > 61*time.Second {
+		t.Fatalf("expected expires_at ~60s from now, got %v from now", until)
+	}
+}
+
+func TestCreateLinkRejectsNegativeTTL(t *testing.T) {
+	handler := server.New(store.NewMemoryStore())
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	body := `{"url":"https://example.com/some/page","ttl_seconds":-1}`
+	resp, err := http.Post(srv.URL+"/links", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("create request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", resp.StatusCode)
+	}
+}
+
 func TestLinkStatsUnknownCode(t *testing.T) {
 	handler := server.New(store.NewMemoryStore())
 	srv := httptest.NewServer(handler)

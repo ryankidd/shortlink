@@ -25,13 +25,15 @@ func New(s store.Store) http.Handler {
 }
 
 type createRequest struct {
-	URL  string `json:"url"`
-	Code string `json:"code"`
+	URL        string `json:"url"`
+	Code       string `json:"code"`
+	TTLSeconds int    `json:"ttl_seconds"`
 }
 
 type linkResponse struct {
-	Code string `json:"code"`
-	URL  string `json:"url"`
+	Code      string     `json:"code"`
+	URL       string     `json:"url"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 func createLink(s store.Store) http.HandlerFunc {
@@ -50,8 +52,12 @@ func createLink(s store.Store) http.HandlerFunc {
 			http.Error(w, "code must be 1-32 characters of letters, digits, underscore, or hyphen", http.StatusBadRequest)
 			return
 		}
+		if req.TTLSeconds < 0 {
+			http.Error(w, "ttl_seconds must not be negative", http.StatusBadRequest)
+			return
+		}
 
-		link, err := s.Create(req.URL, req.Code)
+		link, err := s.Create(req.URL, req.Code, time.Duration(req.TTLSeconds)*time.Second)
 		if errors.Is(err, store.ErrCodeTaken) {
 			http.Error(w, "code already taken", http.StatusConflict)
 			return
@@ -61,9 +67,14 @@ func createLink(s store.Store) http.HandlerFunc {
 			return
 		}
 
+		resp := linkResponse{Code: link.Code, URL: link.URL}
+		if !link.ExpiresAt.IsZero() {
+			resp.ExpiresAt = &link.ExpiresAt
+		}
+
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(linkResponse{Code: link.Code, URL: link.URL})
+		_ = json.NewEncoder(w).Encode(resp)
 	}
 }
 
@@ -90,6 +101,7 @@ type statsResponse struct {
 	Code           string     `json:"code"`
 	URL            string     `json:"url"`
 	CreatedAt      time.Time  `json:"created_at"`
+	ExpiresAt      *time.Time `json:"expires_at,omitempty"`
 	HitCount       int64      `json:"hit_count"`
 	LastAccessedAt *time.Time `json:"last_accessed_at,omitempty"`
 }
@@ -112,6 +124,9 @@ func linkStats(s store.Store) http.HandlerFunc {
 			URL:       stats.URL,
 			CreatedAt: stats.CreatedAt,
 			HitCount:  stats.HitCount,
+		}
+		if !stats.ExpiresAt.IsZero() {
+			resp.ExpiresAt = &stats.ExpiresAt
 		}
 		if !stats.LastAccessedAt.IsZero() {
 			resp.LastAccessedAt = &stats.LastAccessedAt
