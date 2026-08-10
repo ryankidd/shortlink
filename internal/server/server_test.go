@@ -131,6 +131,74 @@ func TestLinkStats(t *testing.T) {
 	}
 }
 
+func TestCreateLinkWithCustomAlias(t *testing.T) {
+	handler := server.New(store.NewMemoryStore())
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	createBody := strings.NewReader(`{"url":"https://example.com/some/page","code":"my-alias"}`)
+	resp, err := http.Post(srv.URL+"/links", "application/json", createBody)
+	if err != nil {
+		t.Fatalf("create request failed: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201, got %d", resp.StatusCode)
+	}
+
+	var created struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if created.Code != "my-alias" {
+		t.Fatalf("expected code %q, got %q", "my-alias", created.Code)
+	}
+}
+
+func TestCreateLinkAliasCollision(t *testing.T) {
+	handler := server.New(store.NewMemoryStore())
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	body := `{"url":"https://example.com/some/page","code":"taken"}`
+	resp, err := http.Post(srv.URL+"/links", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("create request failed: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("expected 201, got %d", resp.StatusCode)
+	}
+
+	resp2, err := http.Post(srv.URL+"/links", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("create request failed: %v", err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusConflict {
+		t.Fatalf("expected 409, got %d", resp2.StatusCode)
+	}
+}
+
+func TestCreateLinkInvalidAlias(t *testing.T) {
+	handler := server.New(store.NewMemoryStore())
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	body := `{"url":"https://example.com/some/page","code":"has a space"}`
+	resp, err := http.Post(srv.URL+"/links", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("create request failed: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", resp.StatusCode)
+	}
+}
+
 func TestLinkStatsUnknownCode(t *testing.T) {
 	handler := server.New(store.NewMemoryStore())
 	srv := httptest.NewServer(handler)

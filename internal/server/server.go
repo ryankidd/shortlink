@@ -3,13 +3,17 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"net/url"
+	"regexp"
 	"time"
 
 	"github.com/ryankidd/shortlink/internal/store"
 )
+
+var codePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
 // New returns an http.Handler wiring the short link API to s.
 func New(s store.Store) http.Handler {
@@ -21,7 +25,8 @@ func New(s store.Store) http.Handler {
 }
 
 type createRequest struct {
-	URL string `json:"url"`
+	URL  string `json:"url"`
+	Code string `json:"code"`
 }
 
 type linkResponse struct {
@@ -41,8 +46,16 @@ func createLink(s store.Store) http.HandlerFunc {
 			http.Error(w, "url must be an absolute http(s) URL", http.StatusBadRequest)
 			return
 		}
+		if req.Code != "" && !codePattern.MatchString(req.Code) {
+			http.Error(w, "code must be 1-32 characters of letters, digits, underscore, or hyphen", http.StatusBadRequest)
+			return
+		}
 
-		link, err := s.Create(req.URL)
+		link, err := s.Create(req.URL, req.Code)
+		if errors.Is(err, store.ErrCodeTaken) {
+			http.Error(w, "code already taken", http.StatusConflict)
+			return
+		}
 		if err != nil {
 			http.Error(w, "failed to create link", http.StatusInternalServerError)
 			return
