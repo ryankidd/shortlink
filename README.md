@@ -4,11 +4,16 @@ A small URL shortener service.
 
 ## API
 
-`POST /links` — create a short link.
+`POST /links` — create a short link. Pass `code` to request a specific
+alias (1-32 characters, letters/digits/`_`/`-`); omit it for a random one.
+A taken code returns `409`.
 
 ```sh
 curl -X POST localhost:8080/links -d '{"url":"https://example.com/some/page"}'
 # {"code":"aB3xY9","url":"https://example.com/some/page"}
+
+curl -X POST localhost:8080/links -d '{"url":"https://example.com/some/page","code":"my-page"}'
+# {"code":"my-page","url":"https://example.com/some/page"}
 ```
 
 `GET /{code}` — redirect to the original URL, or `404` if the code is
